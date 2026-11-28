@@ -197,10 +197,10 @@ async fn get_local_ipv6_address(interface_name: Option<&str>) -> Result<String, 
 // 通过执行自定义shell命令获取IPv6地址
 async fn get_ipv6_from_custom_shell(config: &Config) -> Result<String, Box<dyn std::error::Error>> {
     // 仅支持Linux和macOS
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "android")))]
     return Err("Shell command method only supported on Linux and macOS".into());
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "android"))]
     {
         // 检查是否配置了shell命令
         let command_parts = config.shell_command.as_ref().ok_or("No shell command configured for IPv6 method 'shell'")?;

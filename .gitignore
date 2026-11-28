@@ -27,3 +27,5 @@ target
 
 .idea
 .DS_Store
+config.toml
+build.log
