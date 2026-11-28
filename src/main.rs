@@ -50,6 +50,7 @@ struct Config {
     cron: String,
     ipv6_method: String,
     ip_service_url: String,
+    api_url: String,
     duckdns_domain: String,
     duckdns_token: String,
     hosts_interface: Option<String>,
@@ -75,6 +76,7 @@ impl Config {
             cron: std::env::var("CRON").unwrap_or_else(|_| "0 */5 * * * *".to_string()), // 默认每5分钟执行一次
             ipv6_method: std::env::var("IPV6_METHOD").unwrap_or_else(|_| "external".to_string()), // 默认使用外部服务
             ip_service_url: std::env::var("IP_SERVICE_URL").unwrap_or_else(|_| "https://6.ipw.cn".to_string()),
+            api_url: std::env::var("API_URL").unwrap_or_else(|_| "https://www.duckdns.org/update".to_string()),
             duckdns_domain: std::env::var("DUCKDNS_DOMAIN").expect("DUCKDNS_DOMAIN must be set"),
             duckdns_token: std::env::var("DUCKDNS_TOKEN").expect("DUCKDNS_TOKEN must be set"),
             hosts_interface: std::env::var("HOSTS_INTERFACE").ok(),
@@ -91,6 +93,7 @@ impl Config {
             cron: config.cron.unwrap_or_else(|| "0 */5 * * * *".to_string()),
             ipv6_method: config.ipv6_method.unwrap_or_else(|| "external".to_string()),
             ip_service_url: config.ip_service_url.unwrap_or_else(|| "https://6.ipw.cn".to_string()),
+            api_url: config.api_url.unwrap_or_else(|| "https://www.duckdns.org/update".to_string()),
             duckdns_domain: config.duckdns_domain.ok_or("DUCKDNS_DOMAIN must be set")?,
             duckdns_token: config.duckdns_token.ok_or("DUCKDNS_TOKEN must be set")?,
             hosts_interface: config.hosts_interface,
@@ -104,6 +107,7 @@ struct ConfigFile {
     cron: Option<String>,
     ipv6_method: Option<String>,
     ip_service_url: Option<String>,
+    api_url: Option<String>,
     duckdns_domain: Option<String>,
     duckdns_token: Option<String>,
     hosts_interface: Option<String>,
@@ -150,7 +154,9 @@ async fn get_ipv6_address(config: &Config) -> Result<String, Box<dyn std::error:
 async fn get_ipv6_from_external_service(url: &str) -> Result<String, Box<dyn std::error::Error>> {
     debug!("Fetching IPv6 from external service: {}", url);
     
-    let client = Client::new();
+    let client = Client::builder()
+        .danger_accept_invalid_certs(true)
+        .build()?;
     let response = client.get(url).send().await?;
     let ip = response.text().await?;
     
@@ -247,7 +253,8 @@ async fn get_ipv6_from_custom_shell(config: &Config) -> Result<String, Box<dyn s
 // 更新DuckDNS
 async fn update_duckdns(config: &Config, ipv6: &str) -> Result<(), Box<dyn std::error::Error>> {
     let url = format!(
-        "https://www.duckdns.org/update?domains={}&token={}&ipv6={}&verbose=true",
+        "{}/update?domains={}&token={}&ipv6={}&verbose=true",
+        config.api_url,
         config.duckdns_domain,
         config.duckdns_token,
         ipv6
@@ -255,7 +262,11 @@ async fn update_duckdns(config: &Config, ipv6: &str) -> Result<(), Box<dyn std::
     
     info!("Updating DuckDNS with URL: {}", url);
     
-    let client = Client::new();
+    // 直连 IP 时证书 CN 是 duckdns.org,需容忍不匹配;且 IP 直连不带 SNI,
+    // 可绕过运营商对 duckdns.org 的 SNI 阻断(无需代理)
+    let client = Client::builder()
+        .danger_accept_invalid_certs(true)
+        .build()?;
     let response = client.get(&url).send().await?;
     
     let status = response.status();
